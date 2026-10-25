@@ -19,6 +19,7 @@ let
     "aws-vault-binary"
     "font-jetbrains-mono-nerd-font"
     "font-sauce-code-pro-nerd-font"
+    "google-chrome"
     "google-japanese-ime"
     "karabiner-elements"
     "gcloud-cli"

@@ -7,6 +7,8 @@
   nixpkgs.hostPlatform = system;
   # home-manager は useGlobalPkgs でこの pkgs を使うので、darwin ではここで overlay を当てる
   nixpkgs.overlays = [ (import ../../overlays/mise.nix) ];
+  nixpkgs.config.allowUnfreePredicate = pkg:
+    builtins.elem (pkgs.lib.getName pkg) [ "1password-cli" ];
   users.users.${username} = {
     home = "/Users/${username}";
     shell = pkgs.zsh;

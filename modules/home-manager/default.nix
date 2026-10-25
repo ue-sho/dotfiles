@@ -29,6 +29,7 @@
     httpie
     htop
     gh
+    _1password-cli # 1Password CLI (op)
     yq
     tree
     bat
