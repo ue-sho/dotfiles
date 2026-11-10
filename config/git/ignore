@@ -31,3 +31,5 @@ _TEST*
 _test*
 
 **/.claude/settings.local.json
+
+mise.toml
