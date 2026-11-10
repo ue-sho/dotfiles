@@ -1,5 +1,6 @@
 {
   "awsAuthRefresh": "aws sso login",
+  "cleanupPeriodDays": 365,
   "env": {},
   "includeCoAuthoredBy": true,
   "permissions": {

@@ -17,6 +17,7 @@ uv = "latest"
 yarn = "latest"
 "npm:playwright" = "latest"
 "npm:@openai/codex" = "latest"
+"cargo:nippo" = "latest"
 
 [tasks.switch]
 description = "nix-darwin の設定を適用する (arm-mac / intel-mac を自動判別)"
