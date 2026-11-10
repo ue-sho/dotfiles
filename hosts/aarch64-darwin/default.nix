@@ -11,6 +11,7 @@ let
 
   # {{{ Homebrew taps
   taps = [
+    "lambdalisue/cclens"
   ];
   # }}}
 
@@ -23,6 +24,7 @@ let
     "readline"
 
     "typst"
+    "lambdalisue/cclens/cclens"
   ];
   # }}}
 
