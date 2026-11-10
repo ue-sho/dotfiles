@@ -17,7 +17,7 @@
     "defaultMode": "default",
     "additionalDirectories": []
   },
-  "model": "opus[1m]",
+  "model": "opus",
   "statusLine": {
     "type": "command",
     "command": "~/.config/scripts/bin/claude-statusline",
@@ -44,5 +44,10 @@
   },
   "alwaysThinkingEnabled": false,
   "effortLevel": "high",
+  "modelSettings": {
+    "claude-opus-5-5": {
+      "effortLevel": "medium"
+    }
+  },
   "skipDangerousModePermissionPrompt": true
 }
