@@ -10,8 +10,8 @@
 #   - レビュー済み判定は「本日分レポートファイルの有無」(日付が変わると再レビューされる仕様)
 set -uo pipefail
 
-# launchd はシェル rc を読まないため PATH を明示 (claude / gh / caffeinate)
-export PATH="$HOME/.local/bin:/etc/profiles/per-user/shohei.ueda/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+# launchd はシェル rc を読まないため PATH を明示 (claude / gh / caffeinate、mise shims は npm / node / pnpm 用)
+export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:/etc/profiles/per-user/shohei.ueda/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
 REPOS=(meets-revent)
 ORG="sansaninc"
@@ -75,6 +75,22 @@ notify_slack() {
 
 completed=()   # 今回レビューが完了した PR (初回のみ通知)
 reminders=()   # レポートが生成できていない未レビュー PR (毎回リマインド)
+failures=()    # 今回 claude -p を実行したがレポートが作られなかった PR (理由付き)
+auth_failed=0  # 認証エラーを検知したら、この回の残りの claude -p 実行を止める
+
+# claude -p の出力から、レポートが作られなかった理由を推定する
+classify_failure() {
+  local out="$1" rc="$2"
+  if grep -qiE 'Failed to authenticate|OAuth session expired|Invalid API key|Please run /login|not logged in' "$out"; then
+    echo "auth"
+  elif grep -qiE 'rate limit|usage limit|limit reached|overloaded' "$out"; then
+    echo "limit"
+  elif [ ! -s "$out" ]; then
+    echo "no-output (exit=$rc)"
+  else
+    echo "report-not-saved (exit=$rc)"
+  fi
+}
 
 for repo in "${REPOS[@]}"; do
   repo_dir="$WORKSPACE/$repo"
@@ -112,8 +128,11 @@ for repo in "${REPOS[@]}"; do
 
     report_file="$report_dir/pr-${num}-review-${TODAY}.md"
 
-    if [ ! -f "$report_file" ]; then
+    if [ ! -f "$report_file" ] && (( auth_failed )); then
+      log "[$repo] PR #$num は認証エラーのため今回はスキップ (次回再試行)"
+    elif [ ! -f "$report_file" ]; then
       log "[$repo] PR #$num レビュー開始: $title"
+      out_file=$(mktemp "$STATE_DIR/claude-out.XXXXXX")
       (
         cd "$repo_dir" && \
         caffeinate -i "$CLAUDE_BIN" -p --permission-mode bypassPermissions --model "$REVIEW_MODEL" <<EOF
@@ -124,12 +143,23 @@ Skill ツールで review_revent_pr スキルを実行し、そこに定義さ�
 - GitHub にコメントやレビューを投稿しないこと
 - Slack などの通知ツールを一切呼ばないこと
 EOF
-      ) >> "$LOG_FILE" 2>&1
+      ) > "$out_file" 2>&1
+      rc=$?
+      cat "$out_file" >> "$LOG_FILE"
       if [ -f "$report_file" ]; then
         log "[$repo] PR #$num レビュー完了: $report_file"
       else
-        log "[$repo] PR #$num レポート未生成 (次回再試行)"
+        # 空振り: レポートが無ければ exit code に関係なく失敗扱い。
+        # レビュー済み判定はレポートの有無なので、次回の起動で自動的に再実行される。
+        reason=$(classify_failure "$out_file" "$rc")
+        log "[$repo] PR #$num レビュー失敗 (理由: $reason, exit=$rc): レポート未生成。次回再試行"
+        failures+=("❌ ${repo} #${num} (${reason})")
+        if [ "$reason" = "auth" ]; then
+          auth_failed=1
+          log "認証エラーを検知: 以降の PR はこの回ではレビューしない"
+        fi
       fi
+      rm -f "$out_file"
     fi
 
     # 注: Slack Incoming Webhook は mrkdwn 記法 (<url|text>)。markdown の [text](url) は解釈されない。
@@ -170,6 +200,13 @@ done
 # --- Slack 通知 (通知する内容がある時だけ) ---
 if [ ${#completed[@]} -gt 0 ] || [ ${#reminders[@]} -gt 0 ]; then
   msg="🤖 Auto PR Review ($(date '+%m/%d %H:%M'))"
+  if (( auth_failed )); then
+    msg+=$'\n\n'"🔑【要対応】claude -p の認証が切れています (OAuth session expired)。ターミナルで claude を起動してログインし直すと、次回の起動で再レビューされます。"
+  fi
+  if [ ${#failures[@]} -gt 0 ]; then
+    msg+=$'\n\n'"【今回のレビュー失敗】"
+    for x in "${failures[@]}"; do msg+=$'\n'"$x"; done
+  fi
   if [ ${#completed[@]} -gt 0 ]; then
     msg+=$'\n\n'"【レビュー完了】"
     for c in "${completed[@]}"; do msg+=$'\n'"$c"; done
